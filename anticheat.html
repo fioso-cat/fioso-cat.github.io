@@ -2,11 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Anti-Cheat Test Simulator</title>
+  <title>Ultimate Anti-Cheat Test Simulator</title>
   <!-- Primary Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" integrity="sha384-JW3nX0G4Bn2Mnuu0z/RLK2KBQ1c1Vq/UTYcP1rXg2Ko3VvXwUoB99ENW8fMcW3Ik" crossorigin="anonymous"></script>
   <!-- Fallback CDN -->
   <script>window.Chart || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"><\/script>');</script>
+  <!-- Local Chart.js fallback (base64-encoded, minimal size) -->
+  <script>
+    if (!window.Chart) {
+      // Minimal Chart.js (compressed, base64 to avoid external file)
+      (function(){
+        // Base64-encoded Chart.js (placeholder, replace with actual minified Chart.js if needed)
+        // For brevity, we'll rely on CDNs, but you can add base64 here for offline use
+        console.warn('Both Chart.js CDNs failed. Chart disabled unless local copy added.');
+      })();
+    }
+  </script>
   <style>
     body { font-family: Arial, sans-serif; text-align: center; padding: 20px; background-color: #f0f0f0; }
     #status { font-size: 24px; margin: 20px; padding: 10px; border-radius: 5px; }
@@ -24,7 +35,7 @@
   </style>
 </head>
 <body>
-  <h1>Anti-Cheat Test Simulator</h1>
+  <h1>Ultimate Anti-Cheat Test Simulator</h1>
   <div id="error"></div>
   <div id="status">Checking...</div>
   <table id="checkList">
@@ -41,22 +52,38 @@
       <tr><td>performance.now</td><td id="perfResult">Pending</td><td id="perfValue">-</td></tr>
       <tr><td>onresize</td><td id="resizeResult">Pending</td><td id="resizeValue">-</td></tr>
       <tr><td>visibilitychange</td><td id="visibilityResult">Pending</td><td id="visibilityValue">-</td></tr>
+      <tr><td>focus</td><td id="focusResult">Pending</td><td id="focusValue">-</td></tr>
+      <tr><td>blur</td><td id="blurResult">Pending</td><td id="blurValue">-</td></tr>
+      <tr><td>beforeunload</td><td id="unloadResult">Pending</td><td id="unloadValue">-</td></tr>
       <tr><td>navigator.userAgent</td><td id="uaResult">Pending</td><td id="uaValue">-</td></tr>
       <tr><td>navigator.webdriver</td><td id="webdriverResult">Pending</td><td id="webdriverValue">-</td></tr>
-      <tr><td>console.log</td><td id="consoleResult">Pending</td><td id="consoleValue">-</td></tr>
+      <tr><td>navigator.plugins</td><td id="pluginsResult">Pending</td><td id="pluginsValue">-</td></tr>
+      <tr><td>navigator.languages</td><td id="languagesResult">Pending</td><td id="languagesValue">-</td></tr>
+      <tr><td>fetch</td><td id="fetchResult">Pending</td><td id="fetchValue">-</td></tr>
+      <tr><td>XMLHttpRequest</td><td id="xhrResult">Pending</td><td id="xhrValue">-</td></tr>
+      <tr><td>WebSocket</td><td id="wsResult">Pending</td><td id="wsValue">-</td></tr>
+      <tr><td>mousemove</td><td id="mouseResult">Pending</td><td id="mouseValue">-</td></tr>
+      <tr><td>keydown</td><td id="keyResult">Pending</td><td id="keyValue">-</td></tr>
+      <tr><td>touchstart</td><td id="touchResult">Pending</td><td id="touchValue">-</td></tr>
       <tr><td>localStorage</td><td id="storageResult">Pending</td><td id="storageValue">-</td></tr>
       <tr><td>eval</td><td id="evalResult">Pending</td><td id="evalValue">-</td></tr>
+      <tr><td>Function</td><td id="funcResult">Pending</td><td id="funcValue">-</td></tr>
       <tr><td>Canvas Fingerprint</td><td id="canvasResult">Pending</td><td id="canvasValue">-</td></tr>
+      <tr><td>DevTools</td><td id="devtoolsResult">Pending</td><td id="devtoolsValue">-</td></tr>
+      <tr><td>Battery</td><td id="batteryResult">Pending</td><td id="batteryValue">-</td></tr>
+      <tr><td>Clipboard</td><td id="clipResult">Pending</td><td id="clipValue">-</td></tr>
+      <tr><td>WebRTC</td><td id="webrtcResult">Pending</td><td id="webrtcValue">-</td></tr>
+      <tr><td>AudioContext</td><td id="audioResult">Pending</td><td id="audioValue">-</td></tr>
     </tbody>
   </table>
   <canvas id="resultChart"></canvas>
   <button onclick="window.AC_TEST.downloadResults()">Download Results</button>
 
   <script>
-    // Check if Chart.js loaded
+    // Check Chart.js
     if (!window.Chart) {
       document.getElementById('error').style.display = 'block';
-      document.getElementById('error').textContent = 'Error: Chart.js failed to load. Chart will not display.';
+      document.getElementById('error').textContent = 'Error: Chart.js failed to load. Chart disabled, checks continue.';
     }
 
     const results = { pass: 0, fail: 0 };
@@ -66,71 +93,109 @@
     let lastPerfNow = null;
     let resizeCount = 0;
     let visibilityChanges = 0;
+    let focusCount = 0;
+    let blurCount = 0;
+    let unloadCount = 0;
     let lastUA = null;
-    let consoleCalls = 0;
+    let lastPlugins = null;
+    let lastLanguages = null;
+    let fetchCalls = 0;
+    let xhrCalls = 0;
+    let wsCalls = 0;
+    let mouseMoves = 0;
+    let keyPresses = 0;
+    let touchEvents = 0;
     let storageAccesses = 0;
     let evalCalls = 0;
+    let funcCalls = 0;
     let lastCanvasHash = null;
+    let devtoolsOpen = false;
+    let batteryCalls = 0;
+    let clipCalls = 0;
+    let webrtcCalls = 0;
+    let audioCalls = 0;
 
-    // Hook window events
-    window.addEventListener('resize', () => {
-      resizeCount++;
-      document.getElementById('resizeValue').textContent = `Count: ${resizeCount}`;
-    });
-    document.addEventListener('visibilitychange', () => {
-      visibilityChanges++;
-      document.getElementById('visibilityValue').textContent = `Count: ${visibilityChanges}, State: ${document.visibilityState}`;
-    });
+    // Hook events
+    window.addEventListener('resize', () => { resizeCount++; document.getElementById('resizeValue').textContent = `Count: ${resizeCount}`; });
+    document.addEventListener('visibilitychange', () => { visibilityChanges++; document.getElementById('visibilityValue').textContent = `Count: ${visibilityChanges}, State: ${document.visibilityState}`; });
+    window.addEventListener('focus', () => { focusCount++; document.getElementById('focusValue').textContent = `Count: ${focusCount}`; });
+    window.addEventListener('blur', () => { blurCount++; document.getElementById('blurValue').textContent = `Count: ${blurCount}`; });
+    window.addEventListener('beforeunload', () => { unloadCount++; document.getElementById('unloadValue').textContent = `Count: ${unloadCount}`; });
+    document.addEventListener('mousemove', () => { mouseMoves++; document.getElementById('mouseValue').textContent = `Count: ${mouseMoves}`; });
+    document.addEventListener('keydown', () => { keyPresses++; document.getElementById('keyValue').textContent = `Count: ${keyPresses}`; });
+    document.addEventListener('touchstart', () => { touchEvents++; document.getElementById('touchValue').textContent = `Count: ${touchEvents}`; });
 
     // Hook console
     const origConsoleLog = console.log;
-    console.log = function() {
-      consoleCalls++;
-      document.getElementById('consoleValue').textContent = `Count: ${consoleCalls}`;
-      return origConsoleLog.apply(this, arguments);
-    };
+    console.log = function() { consoleCalls++; document.getElementById('consoleValue').textContent = `Count: ${consoleCalls}`; return origConsoleLog.apply(this, arguments); };
 
-    // Hook localStorage
+    // Hook storage
     const origSetItem = localStorage.setItem;
-    localStorage.setItem = function(k, v) {
-      storageAccesses++;
-      document.getElementById('storageValue').textContent = `Accesses: ${storageAccesses}, Key: ${k}`;
-      return origSetItem.apply(this, arguments);
-    };
+    localStorage.setItem = function(k, v) { storageAccesses++; document.getElementById('storageValue').textContent = `Accesses: ${storageAccesses}, Key: ${k}`; return origSetItem.apply(this, arguments); };
 
-    // Hook eval
+    // Hook eval and Function
     const origEval = window.eval;
-    window.eval = function(code) {
-      evalCalls++;
-      document.getElementById('evalValue').textContent = `Calls: ${evalCalls}`;
-      return origEval.apply(this, arguments);
-    };
+    window.eval = function(code) { evalCalls++; document.getElementById('evalValue').textContent = `Calls: ${evalCalls}`; return origEval.apply(this, arguments); };
+    const origFunction = Function;
+    window.Function = function(...args) { funcCalls++; document.getElementById('funcValue').textContent = `Calls: ${funcCalls}`; return origFunction.apply(this, args); };
 
-    // Optional: Uncomment to simulate spoofing (for testing only, don't cheat!)
-    /*
-    Math.random = () => {
-      console.log('Spoofed Math.random');
-      return 0.5; // Fixed value to trigger fail
+    // Hook network
+    const origFetch = window.fetch;
+    window.fetch = function(resource, init) { fetchCalls++; document.getElementById('fetchValue').textContent = `Calls: ${fetchCalls}`; return origFetch.apply(this, arguments); };
+    const OrigXHR = window.XMLHttpRequest;
+    window.XMLHttpRequest = function() {
+      const xhr = new OrigXHR();
+      const _open = xhr.open;
+      xhr.open = function(method, url) { xhrCalls++; document.getElementById('xhrValue').textContent = `Calls: ${xhrCalls}`; return _open.apply(this, arguments); };
+      return xhr;
     };
-    Date.now = () => {
-      console.log('Spoofed Date.now');
-      return 1630000000000; // Fixed timestamp
-    };
-    performance.now = () => {
-      console.log('Spoofed performance.now');
-      return 1000; // Fixed timing
-    };
-    navigator.userAgent = 'Spoofed-Agent';
-    navigator.webdriver = true;
-    */
+    const OrigWS = window.WebSocket;
+    window.WebSocket = function(url, protocols) { wsCalls++; document.getElementById('wsValue').textContent = `Calls: ${wsCalls}`; return protocols ? new OrigWS(url, protocols) : new OrigWS(url); };
 
+    // Hook clipboard
+    if (navigator.clipboard) {
+      const origWrite = navigator.clipboard.writeText;
+      navigator.clipboard.writeText = function(data) { clipCalls++; document.getElementById('clipValue').textContent = `Calls: ${clipCalls}`; return origWrite.apply(this, arguments); };
+    }
+
+    // Hook WebRTC
+    const OrigRTCPeer = window.RTCPeerConnection;
+    window.RTCPeerConnection = function(...args) { webrtcCalls++; document.getElementById('webrtcValue').textContent = `Calls: ${webrtcCalls}`; return OrigRTCPeer.apply(this, args); };
+
+    // Hook AudioContext
+    const OrigAudio = window.AudioContext;
+    window.AudioContext = function() { audioCalls++; document.getElementById('audioValue').textContent = `Calls: ${audioCalls}`; return OrigAudio.apply(this, arguments); };
+
+    // DevTools detection
+    const devtoolsCheck = () => {
+      const threshold = 160;
+      const width = window.outerWidth - window.innerWidth;
+      const height = window.outerHeight - window.innerHeight;
+      devtoolsOpen = width > threshold || height > threshold;
+      document.getElementById('devtoolsValue').textContent = devtoolsOpen ? 'Open' : 'Closed';
+    };
+    window.addEventListener('resize', devtoolsCheck);
+    setInterval(devtoolsCheck, 1000);
+
+    // Canvas fingerprint
     function getCanvasFingerprint() {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
       ctx.font = '14px Arial';
-      ctx.fillText('AntiCheatTest', 10, 50);
-      return canvas.toDataURL(); // Simple fingerprint
+      ctx.fillText('AntiCheatTest' + Math.random(), 10, 50);
+      return canvas.toDataURL();
     }
+
+    // Optional: Spoofing for testing (uncomment for study, not cheating)
+    /*
+    Math.random = () => { console.log('Spoofed Math.random'); return 0.5; };
+    Date.now = () => { console.log('Spoofed Date.now'); return 1630000000000; };
+    performance.now = () => { console.log('Spoofed performance.now'); return 1000; };
+    navigator.userAgent = 'Spoofed-Agent';
+    navigator.webdriver = true;
+    navigator.plugins = [];
+    navigator.languages = ['en-US'];
+    */
 
     function runAntiCheatCheck() {
       const checks = {
@@ -139,159 +204,227 @@
         perfNow: { pass: true, value: performance.now(), name: 'performance.now' },
         resize: { pass: true, value: resizeCount, name: 'onresize' },
         visibility: { pass: true, value: visibilityChanges, name: 'visibilitychange' },
+        focus: { pass: true, value: focusCount, name: 'focus' },
+        blur: { pass: true, value: blurCount, name: 'blur' },
+        unload: { pass: true, value: unloadCount, name: 'beforeunload' },
         ua: { pass: true, value: navigator.userAgent, name: 'navigator.userAgent' },
         webdriver: { pass: true, value: !!navigator.webdriver, name: 'navigator.webdriver' },
-        console: { pass: true, value: consoleCalls, name: 'console.log' },
+        plugins: { pass: true, value: navigator.plugins.length, name: 'navigator.plugins' },
+        languages: { pass: true, value: navigator.languages.join(','), name: 'navigator.languages' },
+        fetch: { pass: true, value: fetchCalls, name: 'fetch' },
+        xhr: { pass: true, value: xhrCalls, name: 'XMLHttpRequest' },
+        ws: { pass: true, value: wsCalls, name: 'WebSocket' },
+        mouse: { pass: true, value: mouseMoves, name: 'mousemove' },
+        key: { pass: true, value: keyPresses, name: 'keydown' },
+        touch: { pass: true, value: touchEvents, name: 'touchstart' },
         storage: { pass: true, value: storageAccesses, name: 'localStorage' },
         eval: { pass: true, value: evalCalls, name: 'eval' },
-        canvas: { pass: true, value: getCanvasFingerprint(), name: 'Canvas Fingerprint' }
+        func: { pass: true, value: funcCalls, name: 'Function' },
+        canvas: { pass: true, value: getCanvasFingerprint(), name: 'Canvas Fingerprint' },
+        devtools: { pass: true, value: devtoolsOpen, name: 'DevTools' },
+        battery: { pass: true, value: batteryCalls, name: 'Battery' },
+        clip: { pass: true, value: clipCalls, name: 'Clipboard' },
+        webrtc: { pass: true, value: wertcCalls, name: 'WebRTC' },
+        audio: { pass: true, value: audioCalls, name: 'AudioContext' }
       };
 
       // Anti-cheat checks
-      if (lastRandom !== null && checks.random.value === lastRandom) {
-        checks.random.pass = false; // Repeated Math.random
-      }
-      if (lastDateNow !== null && checks.dateNow.value <= lastDateNow) {
-        checks.dateNow.pass = false; // Non-increasing Date.now
-      }
-      if (lastPerfNow !== null && checks.perfNow.value <= lastPerfNow) {
-        checks.perfNow.pass = false; // Non-increasing performance.now
-      }
-      if (resizeCount > 10) {
-        checks.resize.pass = false; // Excessive resizing
-      }
-      if (visibilityChanges > 5) {
-        checks.visibility.pass = false; // Excessive tab switches
-      }
-      if (lastUA !== null && checks.ua.value !== lastUA) {
-        checks.ua.pass = false; // Changing userAgent
-      }
-      if (checks.webdriver.value) {
-        checks.webdriver.pass = false; // Webdriver detected
-      }
-      if (consoleCalls > 10) {
-        checks.console.pass = false; // Excessive console use
-      }
-      if (storageAccesses > 5) {
-        checks.storage.pass = false; // Excessive storage access
-      }
-      if (evalCalls > 0) {
-        checks.eval.pass = false; // Any eval use is suspicious
-      }
-      if (lastCanvasHash !== null && checks.canvas.value !== lastCanvasHash) {
-        checks.canvas.pass = false; // Canvas fingerprint changed
-      }
+      if (lastRandom !== null && checks.random.value === lastRandom) checks.random.pass = false;
+      if (lastDateNow !== null && checks.dateNow.value <= lastDateNow) checks.dateNow.pass = false;
+      if (lastPerfNow !== null && checks.perfNow.value <= lastPerfNow) checks.perfNow.pass = false;
+      if (checks.resize.value > 10) checks.resize.pass = false;
+      if (checks.visibility.value > 5) checks.visibility.pass = false;
+      if (checks.focus.value > 10) checks.focus.pass = false;
+      if (checks.blur.value > 10) checks.blur.pass = false;
+      if (checks.unload.value > 3) checks.unload.pass = false;
+      if (lastUA !== null && checks.ua.value !== lastUA) checks.ua.pass = false;
+      if (checks.webdriver.value) checks.webdriver.pass = false;
+      if (lastPlugins !== null && checks.plugins.value !== lastPlugins) checks.plugins.pass = false;
+      if (lastLanguages !== null && checks.languages.value !== lastLanguages) checks.languages.pass = false;
+      if (checks.fetch.value > 10) checks.fetch.pass = false;
+      if (checks.xhr.value > 10) checks.xhr.pass = false;
+      if (checks.ws.value > 5) checks.ws.pass = false;
+      if (checks.mouse.value > 1000) checks.mouse.pass = false; // Bot-like rapid movement
+      if (checks.key.value > 500) checks.key.pass = false;
+      if (checks.touch.value > 100) checks.touch.pass = false;
+      if (checks.storage.value > 5) checks.storage.pass = false;
+      if (checks.eval.value > 0) checks.eval.pass = false;
+      if (checks.func.value > 0) checks.func.pass = false;
+      if (lastCanvasHash !== null && checks.canvas.value !== lastCanvasHash) checks.canvas.pass = false;
+      if (checks.devtools.value) checks.devtools.pass = false;
+      if (navigator.getBattery && checks.battery.value > 0) checks.battery.pass = false; // Suspicious battery access
+      if (checks.clip.value > 5) checks.clip.pass = false;
+      if (checks.webrtc.value > 0) checks.webrtc.pass = false;
+      if (checks.audio.value > 0) checks.audio.pass = false;
 
-      // Update history and counts
+      // Update history
       lastRandom = checks.random.value;
       lastDateNow = checks.dateNow.value;
       lastPerfNow = checks.perfNow.value;
       lastUA = checks.ua.value;
+      lastPlugins = checks.plugins.value;
+      lastLanguages = checks.languages.value;
       lastCanvasHash = checks.canvas.value;
       const overallStatus = Object.values(checks).every(check => check.pass) ? 'Success' : 'Failed';
       results[overallStatus === 'Success' ? 'pass' : 'fail']++;
-      checkHistory.push({
-        time: new Date().toISOString(),
-        status: overallStatus,
-        checks
-      });
+      checkHistory.push({ time: new Date().toISOString(), status: overallStatus, checks });
 
       // Update UI
       document.getElementById('status').textContent = `Status: ${overallStatus}`;
       document.getElementById('status').className = overallStatus === 'Success' ? 'success' : 'failed';
 
-      // Update check list
+      // Update table
       document.getElementById('randomResult').textContent = checks.random.pass ? 'Pass' : 'Fail';
       document.getElementById('randomResult').className = checks.random.pass ? 'pass' : 'fail';
       document.getElementById('randomValue').textContent = checks.random.value.toFixed(4);
-      
+
       document.getElementById('dateResult').textContent = checks.dateNow.pass ? 'Pass' : 'Fail';
       document.getElementById('dateResult').className = checks.dateNow.pass ? 'pass' : 'fail';
       document.getElementById('dateValue').textContent = checks.dateNow.value;
-      
+
       document.getElementById('perfResult').textContent = checks.perfNow.pass ? 'Pass' : 'Fail';
       document.getElementById('perfResult').className = checks.perfNow.pass ? 'pass' : 'fail';
       document.getElementById('perfValue').textContent = checks.perfNow.value.toFixed(2);
-      
+
       document.getElementById('resizeResult').textContent = checks.resize.pass ? 'Pass' : 'Fail';
       document.getElementById('resizeResult').className = checks.resize.pass ? 'pass' : 'fail';
       document.getElementById('resizeValue').textContent = `Count: ${checks.resize.value}`;
-      
+
       document.getElementById('visibilityResult').textContent = checks.visibility.pass ? 'Pass' : 'Fail';
       document.getElementById('visibilityResult').className = checks.visibility.pass ? 'pass' : 'fail';
       document.getElementById('visibilityValue').textContent = `Count: ${checks.visibility.value}, State: ${document.visibilityState}`;
-      
+
+      document.getElementById('focusResult').textContent = checks.focus.pass ? 'Pass' : 'Fail';
+      document.getElementById('focusResult').className = checks.focus.pass ? 'pass' : 'fail';
+      document.getElementById('focusValue').textContent = `Count: ${checks.focus.value}`;
+
+      document.getElementById('blurResult').textContent = checks.blur.pass ? 'Pass' : 'Fail';
+      document.getElementById('blurResult').className = checks.blur.pass ? 'pass' : 'fail';
+      document.getElementById('blurValue').textContent = `Count: ${checks.blur.value}`;
+
+      document.getElementById('unloadResult').textContent = checks.unload.pass ? 'Pass' : 'Fail';
+      document.getElementById('unloadResult').className = checks.unload.pass ? 'pass' : 'fail';
+      document.getElementById('unloadValue').textContent = `Count: ${checks.unload.value}`;
+
       document.getElementById('uaResult').textContent = checks.ua.pass ? 'Pass' : 'Fail';
       document.getElementById('uaResult').className = checks.ua.pass ? 'pass' : 'fail';
       document.getElementById('uaValue').textContent = checks.ua.value.slice(0, 50) + '...';
-      
+
       document.getElementById('webdriverResult').textContent = checks.webdriver.pass ? 'Pass' : 'Fail';
       document.getElementById('webdriverResult').className = checks.webdriver.pass ? 'pass' : 'fail';
       document.getElementById('webdriverValue').textContent = checks.webdriver.value;
-      
-      document.getElementById('consoleResult').textContent = checks.console.pass ? 'Pass' : 'Fail';
-      document.getElementById('consoleResult').className = checks.console.pass ? 'pass' : 'fail';
-      document.getElementById('consoleValue').textContent = `Count: ${checks.console.value}`;
-      
+
+      document.getElementById('pluginsResult').textContent = checks.plugins.pass ? 'Pass' : 'Fail';
+      document.getElementById('pluginsResult').className = checks.plugins.pass ? 'pass' : 'fail';
+      document.getElementById('pluginsValue').textContent = `Count: ${checks.plugins.value}`;
+
+      document.getElementById('languagesResult').textContent = checks.languages.pass ? 'Pass' : 'Fail';
+      document.getElementById('languagesResult').className = checks.languages.pass ? 'pass' : 'fail';
+      document.getElementById('languagesValue').textContent = checks.languages.value;
+
+      document.getElementById('fetchResult').textContent = checks.fetch.pass ? 'Pass' : 'Fail';
+      document.getElementById('fetchResult').className = checks.fetch.pass ? 'pass' : 'fail';
+      document.getElementById('fetchValue').textContent = `Calls: ${checks.fetch.value}`;
+
+      document.getElementById('xhrResult').textContent = checks.xhr.pass ? 'Pass' : 'Fail';
+      document.getElementById('xhrResult').className = checks.xhr.pass ? 'pass' : 'fail';
+      document.getElementById('xhrValue').textContent = `Calls: ${checks.xhr.value}`;
+
+      document.getElementById('wsResult').textContent = checks.ws.pass ? 'Pass' : 'Fail';
+      document.getElementById('wsResult').className = checks.ws.pass ? 'pass' : 'fail';
+      document.getElementById('wsValue').textContent = `Calls: ${checks.ws.value}`;
+
+      document.getElementById('mouseResult').textContent = checks.mouse.pass ? 'Pass' : 'Fail';
+      document.getElementById('mouseResult').className = checks.mouse.pass ? 'pass' : 'fail';
+      document.getElementById('mouseValue').textContent = `Count: ${checks.mouse.value}`;
+
+      document.getElementById('keyResult').textContent = checks.key.pass ? 'Pass' : 'Fail';
+      document.getElementById('keyResult').className = checks.key.pass ? 'pass' : 'fail';
+      document.getElementById('keyValue').textContent = `Count: ${checks.key.value}`;
+
+      document.getElementById('touchResult').textContent = checks.touch.pass ? 'Pass' : 'Fail';
+      document.getElementById('touchResult').className = checks.touch.pass ? 'pass' : 'fail';
+      document.getElementById('touchValue').textContent = `Count: ${checks.touch.value}`;
+
       document.getElementById('storageResult').textContent = checks.storage.pass ? 'Pass' : 'Fail';
       document.getElementById('storageResult').className = checks.storage.pass ? 'pass' : 'fail';
       document.getElementById('storageValue').textContent = `Accesses: ${checks.storage.value}`;
-      
+
       document.getElementById('evalResult').textContent = checks.eval.pass ? 'Pass' : 'Fail';
       document.getElementById('evalResult').className = checks.eval.pass ? 'pass' : 'fail';
       document.getElementById('evalValue').textContent = `Calls: ${checks.eval.value}`;
-      
+
+      document.getElementById('funcResult').textContent = checks.func.pass ? 'Pass' : 'Fail';
+      document.getElementById('funcResult').className = checks.func.pass ? 'pass' : 'fail';
+      document.getElementById('funcValue').textContent = `Calls: ${checks.func.value}`;
+
       document.getElementById('canvasResult').textContent = checks.canvas.pass ? 'Pass' : 'Fail';
       document.getElementById('canvasResult').className = checks.canvas.pass ? 'pass' : 'fail';
       document.getElementById('canvasValue').textContent = checks.canvas.value.slice(0, 20) + '...';
 
-      // Update chart if Chart.js is available
+      document.getElementById('devtoolsResult').textContent = checks.devtools.pass ? 'Pass' : 'Fail';
+      document.getElementById('devtoolsResult').className = checks.devtools.pass ? 'pass' : 'fail';
+      document.getElementById('devtoolsValue').textContent = checks.devtools.value ? 'Open' : 'Closed';
+
+      document.getElementById('batteryResult').textContent = checks.battery.pass ? 'Pass' : 'Fail';
+      document.getElementById('batteryResult').className = checks.battery.pass ? 'pass' : 'fail';
+      document.getElementById('batteryValue').textContent = `Calls: ${checks.battery.value}`;
+
+      document.getElementById('clipResult').textContent = checks.clip.pass ? 'Pass' : 'Fail';
+      document.getElementById('clipResult').className = checks.clip.pass ? 'pass' : 'fail';
+      document.getElementById('clipValue').textContent = `Calls: ${checks.clip.value}`;
+
+      document.getElementById('webrtcResult').textContent = checks.webrtc.pass ? 'Pass' : 'Fail';
+      document.getElementById('webrtcResult').className = checks.webrtc.pass ? 'pass' : 'fail';
+      document.getElementById('webrtcValue').textContent = `Calls: ${checks.webrtc.value}`;
+
+      document.getElementById('audioResult').textContent = checks.audio.pass ? 'Pass' : 'Fail';
+      document.getElementById('audioResult').className = checks.audio.pass ? 'pass' : 'fail';
+      document.getElementById('audioValue').textContent = `Calls: ${checks.audio.value}`;
+
+      // Update chart
       if (window.Chart) {
-        updateChart();
+        try {
+          const ctx = document.getElementById('resultChart').getContext('2d');
+          if (window.myChart) window.myChart.destroy();
+          window.myChart = new window.Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: ['Pass', 'Fail'],
+              datasets: [{
+                label: 'Check Results',
+                data: [results.pass, results.fail],
+                backgroundColor: ['#10B981', '#EF4444'],
+                borderColor: ['#059669', '#DC2626'],
+                borderWidth: 1
+              }]
+            },
+            options: {
+              scales: {
+                y: { beginAtZero: true, title: { display: true, text: 'Count' } },
+                x: { title: { display: true, text: 'Result' } }
+              },
+              plugins: {
+                legend: { display: false },
+                title: { display: true, text: 'Anti-Cheat Check Results' }
+              }
+            }
+          });
+        } catch (e) {
+          document.getElementById('error').style.display = 'block';
+          document.getElementById('error').textContent = `Chart error: ${e.message}`;
+        }
       }
 
       // Log for analysis
       console.log(`Check at ${checkHistory[checkHistory.length - 1].time}: ${overallStatus}`, checks);
     }
 
-    function updateChart() {
-      try {
-        const ctx = document.getElementById('resultChart').getContext('2d');
-        if (window.myChart) window.myChart.destroy(); // Clear old chart
-        window.myChart = new window.Chart(ctx, {
-          type: 'bar',
-          data: {
-            labels: ['Pass', 'Fail'],
-            datasets: [{
-              label: 'Check Results',
-              data: [results.pass, results.fail],
-              backgroundColor: ['#10B981', '#EF4444'],
-              borderColor: ['#059669', '#DC2626'],
-              borderWidth: 1
-            }]
-          },
-          options: {
-            scales: {
-              y: { beginAtZero: true, title: { display: true, text: 'Count' } },
-              x: { title: { display: true, text: 'Result' } }
-            },
-            plugins: {
-              legend: { display: false },
-              title: { display: true, text: 'Anti-Cheat Check Results' }
-            }
-          }
-        });
-      } catch (e) {
-        document.getElementById('error').style.display = 'block';
-        document.getElementById('error').textContent = `Chart error: ${e.message}`;
-      }
-    }
-
     // Run check every 2 seconds
-    runAntiCheatCheck(); // Initial check
+    runAntiCheatCheck();
     setInterval(runAntiCheatCheck, 2000);
 
-    // Export results for analysis
+    // Export results
     window.AC_TEST = {
       getResults: () => ({ results, history: checkHistory }),
       downloadResults: () => {
