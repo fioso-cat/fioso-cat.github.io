@@ -1,0 +1,258 @@
+<!-- proctor-sim.html -->
+<!doctype html>
+<meta charset="utf-8">
+<title>Proctoring Detector Simulator</title>
+<style>
+  body{font-family:system-ui,Segoe UI,Roboto,Arial;max-width:980px;margin:20px auto;padding:12px}
+  h1{font-size:18px;margin:0 0 8px}
+  .grid{display:grid;grid-template-columns:1fr 300px;gap:12px}
+  pre{background:#0f1724;color:#dbeafe;padding:8px;border-radius:6px;overflow:auto;max-height:300px}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:6px 8px;border-bottom:1px solid #e6e6e6;text-align:left}
+  .bar{height:10px;background:#e2e8f0;border-radius:6px;overflow:hidden}
+  .bar > i{display:block;height:100%;background:#2563eb;width:0}
+  .ok{color:green;font-weight:700} .fail{color:#b91c1c;font-weight:700}
+  .small{font-size:12px;color:#555}
+  button{padding:6px 8px;border-radius:6px;border:1px solid #ccc;background:#fff;cursor:pointer}
+</style>
+
+<h1>Proctoring Detector Simulator — Analysis only</h1>
+<div class="small">Paste your JSON event capture into SAMPLE_DATA variable in the source then Reload. Result: estimated detection probability and Pass (O) / Fail (X).</div>
+
+<div class="grid">
+  <div>
+    <h3>Raw input (SAMPLE_DATA)</h3>
+    <pre id="raw"></pre>
+    <div style="margin-top:8px">
+      <button id="analyze">Analyze</button>
+      <button id="reset">Load sample</button>
+      <span style="margin-left:10px" class="small">Save / copy report from Export</span>
+    </div>
+  </div>
+
+  <div>
+    <h3>Summary</h3>
+    <table id="summary">
+      <tr><th>Metric</th><th>Value</th></tr>
+    </table>
+
+    <h3 style="margin-top:12px">Checks</h3>
+    <table id="checks">
+      <tr><th>Check</th><th>Prob</th><th>Pass?</th></tr>
+    </table>
+
+    <h3 style="margin-top:12px">Overall</h3>
+    <div style="display:flex;gap:12px;align-items:center">
+      <div style="flex:1">
+        <div class="bar" aria-hidden><i id="scorebar"></i></div>
+        <div id="scoretxt" style="margin-top:6px;font-weight:700"></div>
+      </div>
+      <div id="passbig" style="font-size:22px"></div>
+    </div>
+
+    <div style="margin-top:10px">
+      <button id="export">Export JSON</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+- Analysis-only.
+- Provide your captured JSON (same shape as earlier messages) into SAMPLE_DATA.
+*/
+const SAMPLE_DATA = {
+  "meta": { "generatedAt":"2025-10-12T06:23:42.367Z", "url":"https://thi.lms360.vn/de-thi-can-lam" },
+  "listeners": [],
+  "simulatedEvents": [
+    {"type":"simulate:visibilitychange","at":"2025-10-12T06:23:38.732Z"},
+    {"type":"simulate:blur","at":"2025-10-12T06:23:38.980Z"},
+    {"type":"simulate:focus","at":"2025-10-12T06:23:39.230Z"},
+    {"type":"simulate:resize","at":"2025-10-12T06:23:39.488Z"},
+    {"type":"simulate:mousemove","at":"2025-10-12T06:23:39.741Z"},
+    {"type":"simulate:keydown","at":"2025-10-12T06:23:39.993Z"},
+    {"type":"simulate:copy","at":"2025-10-12T06:23:40.240Z"},
+    {"type":"simulate:selectionchange","at":"2025-10-12T06:23:40.481Z"},
+    {"type":"simulate:beforeunload","at":"2025-10-12T06:23:40.743Z"}
+  ],
+  "probeResults": [
+    /* truncated sample; real data is fine */
+  ],
+  "handlersObserved": []
+};
+
+/* ---------- Analysis logic ---------- */
+/* Compute per-check probability [0..100] */
+function analyze(data){
+  // flatten events to timestamps and event counts
+  const events = (data.simulatedEvents||[]).concat([]);
+  const probes = data.probeResults || [];
+  const listeners = data.listeners || [];
+  const handlers = data.handlersObserved || [];
+
+  // parse times
+  const timestamps = events.map(e => ({t: e.at ? Date.parse(e.at) : Date.now(), type: e.type}));
+  const start = timestamps.length ? Math.min(...timestamps.map(x=>x.t)) : Date.now();
+  const end = timestamps.length ? Math.max(...timestamps.map(x=>x.t)) : start;
+  const durationSec = Math.max(1, Math.round((end - start)/1000));
+
+  const counts = {};
+  for(const e of timestamps) counts[e.type] = (counts[e.type]||0)+1;
+
+  // use probe mouse counts if present
+  const mouseProbeCount = probes.filter(p => p.event === 'mousemove').length;
+  const mouseEvents = (counts['simulate:mousemove']||0) + mouseProbeCount;
+
+  // heuristic checks
+  const checks = [];
+
+  // 1: Visibility / tab switches
+  const visibilityChanges = (counts['simulate:visibilitychange']||0);
+  const blur = (counts['simulate:blur']||0);
+  const focus = (counts['simulate:focus']||0);
+  let p_visibility = Math.min(100, (visibilityChanges*40) + (blur*30));
+  checks.push({id:'visibility', label:'Tab/Visibility changes', value: p_visibility, reason:`visibility:${visibilityChanges}, blur:${blur}, focus:${focus}`});
+
+  // 2: Clipboard usage
+  const copy = (counts['simulate:copy']||0);
+  let p_clip = copy>0 ? 90 : 5;
+  checks.push({id:'clipboard', label:'Clipboard / copy', value: p_clip, reason:`copy:${copy}`});
+
+  // 3: Rapid focus events (open devtools or alt-tab)
+  let p_focus = Math.min(100, blur*30 + (focus?10:0));
+  checks.push({id:'focusswap', label:'Focus/blur switches', value: p_focus, reason:`blur:${blur}, focus:${focus}`});
+
+  // 4: Low mouse entropy (very few mouse events over duration)
+  const mouseRate = mouseEvents / durationSec; // events per second
+  // if mouseRate is extremely low for long duration -> suspicious
+  let p_mouse = 0;
+  if(durationSec >= 30){
+    if(mouseRate < 0.05) p_mouse = 80;
+    else if(mouseRate < 0.2) p_mouse = 40;
+    else p_mouse = 5;
+  } else {
+    if(mouseRate < 0.02) p_mouse = 50;
+    else p_mouse = 5;
+  }
+  checks.push({id:'mouse', label:'Mouse activity pattern', value: p_mouse, reason:`mouseEvents:${mouseEvents}, duration(s):${durationSec}, rate:${mouseRate.toFixed(3)}`});
+
+  // 5: Resize / fullscreen checks
+  const resize = (counts['simulate:resize']||0);
+  let p_resize = Math.min(100, resize*25);
+  checks.push({id:'resize', label:'Window resize / fullscreen', value: p_resize, reason:`resize:${resize}`});
+
+  // 6: Suspicious handlers not observable
+  // if listeners empty but probes show a lot -> proctor loaded early/internal
+  let p_hiddenhandlers = 0;
+  if(listeners.length === 0 && (probes.length > 50 || mouseProbeCount > 50)) p_hiddenhandlers = 60;
+  checks.push({id:'hidden', label:'Hidden/minified handlers', value: p_hiddenhandlers, reason:`listeners:${listeners.length}, probes:${probes.length}`});
+
+  // 7: Heartbeat/network checks (no direct info -> assume low)
+  let p_network = 10;
+  checks.push({id:'network', label:'Network heartbeats', value: p_network, reason:`no explicit network events in sample`});
+
+  // Combine to overall probability (weighted sum)
+  const weights = {
+    visibility: 1.5,
+    clipboard: 2.0,
+    focusswap: 1.2,
+    mouse: 1.0,
+    resize: 0.8,
+    hidden: 1.0,
+    network: 1.0
+  };
+  let totalW = 0, accum = 0;
+  for(const c of checks){
+    const w = weights[c.id]||1;
+    accum += c.value * w;
+    totalW += 100 * w; // max possible for each check
+  }
+  const overallProb = Math.round(accum / totalW * 100);
+
+  // Pass rule: pass if overallProb < 50 => O, else X
+  const pass = overallProb < 50 ? 'O' : 'X';
+
+  // build summary
+  const summary = {
+    url: data.meta && data.meta.url,
+    durationSec,
+    counts,
+    mouseRate,
+    overallProb,
+    pass
+  };
+
+  return {summary, checks};
+}
+
+/* ---------- UI ---------- */
+const rawEl = document.getElementById('raw');
+const sumEl = document.getElementById('summary');
+const checksEl = document.getElementById('checks');
+const scoreBar = document.getElementById('scorebar');
+const scoreTxt = document.getElementById('scoretxt');
+const passBig = document.getElementById('passbig');
+
+function render(data){
+  rawEl.textContent = JSON.stringify(data, null, 2);
+}
+
+function renderResult(res){
+  // summary table
+  sumEl.innerHTML = '<tr><th>Metric</th><th>Value</th></tr>';
+  const s = res.summary;
+  addRow(sumEl, 'URL', s.url || location.href);
+  addRow(sumEl, 'Duration (s)', s.durationSec);
+  addRow(sumEl, 'Event counts (sample)', JSON.stringify(s.counts));
+  addRow(sumEl, 'Mouse rate (ev/s)', s.mouseRate.toFixed(3));
+  addRow(sumEl, 'Overall detection %', s.overallProb + '%');
+
+  // checks
+  checksEl.innerHTML = '<tr><th>Check</th><th>Prob</th><th>Pass?</th></tr>';
+  for(const c of res.checks){
+    const tr = document.createElement('tr');
+    const prob = c.value;
+    const pass = prob < 50 ? '<span class="ok">O</span>' : '<span class="fail">X</span>';
+    tr.innerHTML = `<td title="${c.reason}">${c.label}</td><td>${prob}%</td><td>${pass}</td>`;
+    checksEl.appendChild(tr);
+  }
+
+  // overall bar
+  scoreBar.style.width = (res.summary.overallProb) + '%';
+  scoreTxt.textContent = `Detection probability: ${res.summary.overallProb}%`;
+  passBig.textContent = res.summary.pass;
+  passBig.className = res.summary.pass === 'O' ? 'ok' : 'fail';
+}
+
+function addRow(tbody, k, v){
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td style="width:40%">${k}</td><td>${v}</td>`;
+  tbody.appendChild(tr);
+}
+
+/* Controls */
+document.getElementById('analyze').addEventListener('click', ()=>{
+  try{
+    const raw = JSON.parse(rawEl.textContent);
+    const res = analyze(raw);
+    renderResult(res);
+  }catch(e){
+    alert('Invalid JSON in input.');
+  }
+});
+document.getElementById('reset').addEventListener('click', ()=>{
+  render(SAMPLE_DATA);
+  const res = analyze(SAMPLE_DATA);
+  renderResult(res);
+});
+document.getElementById('export').addEventListener('click', ()=>{
+  const raw = rawEl.textContent;
+  const blob = new Blob([raw], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'capture.json'; document.body.appendChild(a); a.click(); a.remove();
+});
+
+/* init */
+render(SAMPLE_DATA);
+renderResult(analyze(SAMPLE_DATA));
+</script>
