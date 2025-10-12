@@ -2,94 +2,289 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Anti-Cheat Test Page</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.min.js"></script>
+  <title>Anti-Cheat Test Simulator</title>
+  <!-- Primary Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" integrity="sha384-JW3nX0G4Bn2Mnuu0z/RLK2KBQ1c1Vq/UTYcP1rXg2Ko3VvXwUoB99ENW8fMcW3Ik" crossorigin="anonymous"></script>
+  <!-- Fallback CDN -->
+  <script>window.Chart || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"><\/script>');</script>
   <style>
     body { font-family: Arial, sans-serif; text-align: center; padding: 20px; background-color: #f0f0f0; }
     #status { font-size: 24px; margin: 20px; padding: 10px; border-radius: 5px; }
     .success { background-color: #10B981; color: white; }
     .failed { background-color: #EF4444; color: white; }
+    #checkList { width: 80%; margin: 20px auto; border-collapse: collapse; }
+    #checkList th, #checkList td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    #checkList th { background-color: #333; color: white; }
+    .pass { color: #10B981; }
+    .fail { color: #EF4444; }
     canvas { max-width: 600px; margin: 20px auto; }
+    #error { color: #EF4444; display: none; margin: 10px; }
+    button { padding: 10px 20px; background-color: #3B82F6; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    button:hover { background-color: #2563EB; }
   </style>
 </head>
 <body>
   <h1>Anti-Cheat Test Simulator</h1>
+  <div id="error"></div>
   <div id="status">Checking...</div>
+  <table id="checkList">
+    <thead>
+      <tr>
+        <th>Check</th>
+        <th>Result</th>
+        <th>Value/Details</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Math.random</td><td id="randomResult">Pending</td><td id="randomValue">-</td></tr>
+      <tr><td>Date.now</td><td id="dateResult">Pending</td><td id="dateValue">-</td></tr>
+      <tr><td>performance.now</td><td id="perfResult">Pending</td><td id="perfValue">-</td></tr>
+      <tr><td>onresize</td><td id="resizeResult">Pending</td><td id="resizeValue">-</td></tr>
+      <tr><td>visibilitychange</td><td id="visibilityResult">Pending</td><td id="visibilityValue">-</td></tr>
+      <tr><td>navigator.userAgent</td><td id="uaResult">Pending</td><td id="uaValue">-</td></tr>
+      <tr><td>navigator.webdriver</td><td id="webdriverResult">Pending</td><td id="webdriverValue">-</td></tr>
+      <tr><td>console.log</td><td id="consoleResult">Pending</td><td id="consoleValue">-</td></tr>
+      <tr><td>localStorage</td><td id="storageResult">Pending</td><td id="storageValue">-</td></tr>
+      <tr><td>eval</td><td id="evalResult">Pending</td><td id="evalValue">-</td></tr>
+      <tr><td>Canvas Fingerprint</td><td id="canvasResult">Pending</td><td id="canvasValue">-</td></tr>
+    </tbody>
+  </table>
   <canvas id="resultChart"></canvas>
+  <button onclick="window.AC_TEST.downloadResults()">Download Results</button>
 
   <script>
+    // Check if Chart.js loaded
+    if (!window.Chart) {
+      document.getElementById('error').style.display = 'block';
+      document.getElementById('error').textContent = 'Error: Chart.js failed to load. Chart will not display.';
+    }
+
     const results = { pass: 0, fail: 0 };
     const checkHistory = [];
     let lastRandom = null;
     let lastDateNow = null;
     let lastPerfNow = null;
+    let resizeCount = 0;
+    let visibilityChanges = 0;
+    let lastUA = null;
+    let consoleCalls = 0;
+    let storageAccesses = 0;
+    let evalCalls = 0;
+    let lastCanvasHash = null;
+
+    // Hook window events
+    window.addEventListener('resize', () => {
+      resizeCount++;
+      document.getElementById('resizeValue').textContent = `Count: ${resizeCount}`;
+    });
+    document.addEventListener('visibilitychange', () => {
+      visibilityChanges++;
+      document.getElementById('visibilityValue').textContent = `Count: ${visibilityChanges}, State: ${document.visibilityState}`;
+    });
+
+    // Hook console
+    const origConsoleLog = console.log;
+    console.log = function() {
+      consoleCalls++;
+      document.getElementById('consoleValue').textContent = `Count: ${consoleCalls}`;
+      return origConsoleLog.apply(this, arguments);
+    };
+
+    // Hook localStorage
+    const origSetItem = localStorage.setItem;
+    localStorage.setItem = function(k, v) {
+      storageAccesses++;
+      document.getElementById('storageValue').textContent = `Accesses: ${storageAccesses}, Key: ${k}`;
+      return origSetItem.apply(this, arguments);
+    };
+
+    // Hook eval
+    const origEval = window.eval;
+    window.eval = function(code) {
+      evalCalls++;
+      document.getElementById('evalValue').textContent = `Calls: ${evalCalls}`;
+      return origEval.apply(this, arguments);
+    };
+
+    // Optional: Uncomment to simulate spoofing (for testing only, don't cheat!)
+    /*
+    Math.random = () => {
+      console.log('Spoofed Math.random');
+      return 0.5; // Fixed value to trigger fail
+    };
+    Date.now = () => {
+      console.log('Spoofed Date.now');
+      return 1630000000000; // Fixed timestamp
+    };
+    performance.now = () => {
+      console.log('Spoofed performance.now');
+      return 1000; // Fixed timing
+    };
+    navigator.userAgent = 'Spoofed-Agent';
+    navigator.webdriver = true;
+    */
+
+    function getCanvasFingerprint() {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = '14px Arial';
+      ctx.fillText('AntiCheatTest', 10, 50);
+      return canvas.toDataURL(); // Simple fingerprint
+    }
 
     function runAntiCheatCheck() {
-      let status = 'Success';
-      const currentRandom = Math.random();
-      const currentDateNow = Date.now();
-      const currentPerfNow = performance.now();
+      const checks = {
+        random: { pass: true, value: Math.random(), name: 'Math.random' },
+        dateNow: { pass: true, value: Date.now(), name: 'Date.now' },
+        perfNow: { pass: true, value: performance.now(), name: 'performance.now' },
+        resize: { pass: true, value: resizeCount, name: 'onresize' },
+        visibility: { pass: true, value: visibilityChanges, name: 'visibilitychange' },
+        ua: { pass: true, value: navigator.userAgent, name: 'navigator.userAgent' },
+        webdriver: { pass: true, value: !!navigator.webdriver, name: 'navigator.webdriver' },
+        console: { pass: true, value: consoleCalls, name: 'console.log' },
+        storage: { pass: true, value: storageAccesses, name: 'localStorage' },
+        eval: { pass: true, value: evalCalls, name: 'eval' },
+        canvas: { pass: true, value: getCanvasFingerprint(), name: 'Canvas Fingerprint' }
+      };
 
       // Anti-cheat checks
-      if (lastRandom !== null && currentRandom === lastRandom) {
-        status = 'Failed'; // Repeated Math.random suggests spoofing
+      if (lastRandom !== null && checks.random.value === lastRandom) {
+        checks.random.pass = false; // Repeated Math.random
       }
-      if (lastDateNow !== null && currentDateNow <= lastDateNow) {
-        status = 'Failed'; // Non-increasing Date.now suggests spoofing
+      if (lastDateNow !== null && checks.dateNow.value <= lastDateNow) {
+        checks.dateNow.pass = false; // Non-increasing Date.now
       }
-      if (lastPerfNow !== null && currentPerfNow <= lastPerfNow) {
-        status = 'Failed'; // Non-increasing performance.now suggests spoofing
+      if (lastPerfNow !== null && checks.perfNow.value <= lastPerfNow) {
+        checks.perfNow.pass = false; // Non-increasing performance.now
+      }
+      if (resizeCount > 10) {
+        checks.resize.pass = false; // Excessive resizing
+      }
+      if (visibilityChanges > 5) {
+        checks.visibility.pass = false; // Excessive tab switches
+      }
+      if (lastUA !== null && checks.ua.value !== lastUA) {
+        checks.ua.pass = false; // Changing userAgent
+      }
+      if (checks.webdriver.value) {
+        checks.webdriver.pass = false; // Webdriver detected
+      }
+      if (consoleCalls > 10) {
+        checks.console.pass = false; // Excessive console use
+      }
+      if (storageAccesses > 5) {
+        checks.storage.pass = false; // Excessive storage access
+      }
+      if (evalCalls > 0) {
+        checks.eval.pass = false; // Any eval use is suspicious
+      }
+      if (lastCanvasHash !== null && checks.canvas.value !== lastCanvasHash) {
+        checks.canvas.pass = false; // Canvas fingerprint changed
       }
 
       // Update history and counts
-      lastRandom = currentRandom;
-      lastDateNow = currentDateNow;
-      lastPerfNow = currentPerfNow;
-      results[status === 'Success' ? 'pass' : 'fail']++;
-      checkHistory.push({ time: new Date().toISOString(), status, random: currentRandom, dateNow: currentDateNow, perfNow: currentPerfNow });
+      lastRandom = checks.random.value;
+      lastDateNow = checks.dateNow.value;
+      lastPerfNow = checks.perfNow.value;
+      lastUA = checks.ua.value;
+      lastCanvasHash = checks.canvas.value;
+      const overallStatus = Object.values(checks).every(check => check.pass) ? 'Success' : 'Failed';
+      results[overallStatus === 'Success' ? 'pass' : 'fail']++;
+      checkHistory.push({
+        time: new Date().toISOString(),
+        status: overallStatus,
+        checks
+      });
 
       // Update UI
-      const statusDiv = document.getElementById('status');
-      statusDiv.textContent = `Status: ${status}`;
-      statusDiv.className = status === 'Success' ? 'success' : 'failed';
+      document.getElementById('status').textContent = `Status: ${overallStatus}`;
+      document.getElementById('status').className = overallStatus === 'Success' ? 'success' : 'failed';
 
-      // Update chart
-      updateChart();
+      // Update check list
+      document.getElementById('randomResult').textContent = checks.random.pass ? 'Pass' : 'Fail';
+      document.getElementById('randomResult').className = checks.random.pass ? 'pass' : 'fail';
+      document.getElementById('randomValue').textContent = checks.random.value.toFixed(4);
+      
+      document.getElementById('dateResult').textContent = checks.dateNow.pass ? 'Pass' : 'Fail';
+      document.getElementById('dateResult').className = checks.dateNow.pass ? 'pass' : 'fail';
+      document.getElementById('dateValue').textContent = checks.dateNow.value;
+      
+      document.getElementById('perfResult').textContent = checks.perfNow.pass ? 'Pass' : 'Fail';
+      document.getElementById('perfResult').className = checks.perfNow.pass ? 'pass' : 'fail';
+      document.getElementById('perfValue').textContent = checks.perfNow.value.toFixed(2);
+      
+      document.getElementById('resizeResult').textContent = checks.resize.pass ? 'Pass' : 'Fail';
+      document.getElementById('resizeResult').className = checks.resize.pass ? 'pass' : 'fail';
+      document.getElementById('resizeValue').textContent = `Count: ${checks.resize.value}`;
+      
+      document.getElementById('visibilityResult').textContent = checks.visibility.pass ? 'Pass' : 'Fail';
+      document.getElementById('visibilityResult').className = checks.visibility.pass ? 'pass' : 'fail';
+      document.getElementById('visibilityValue').textContent = `Count: ${checks.visibility.value}, State: ${document.visibilityState}`;
+      
+      document.getElementById('uaResult').textContent = checks.ua.pass ? 'Pass' : 'Fail';
+      document.getElementById('uaResult').className = checks.ua.pass ? 'pass' : 'fail';
+      document.getElementById('uaValue').textContent = checks.ua.value.slice(0, 50) + '...';
+      
+      document.getElementById('webdriverResult').textContent = checks.webdriver.pass ? 'Pass' : 'Fail';
+      document.getElementById('webdriverResult').className = checks.webdriver.pass ? 'pass' : 'fail';
+      document.getElementById('webdriverValue').textContent = checks.webdriver.value;
+      
+      document.getElementById('consoleResult').textContent = checks.console.pass ? 'Pass' : 'Fail';
+      document.getElementById('consoleResult').className = checks.console.pass ? 'pass' : 'fail';
+      document.getElementById('consoleValue').textContent = `Count: ${checks.console.value}`;
+      
+      document.getElementById('storageResult').textContent = checks.storage.pass ? 'Pass' : 'Fail';
+      document.getElementById('storageResult').className = checks.storage.pass ? 'pass' : 'fail';
+      document.getElementById('storageValue').textContent = `Accesses: ${checks.storage.value}`;
+      
+      document.getElementById('evalResult').textContent = checks.eval.pass ? 'Pass' : 'Fail';
+      document.getElementById('evalResult').className = checks.eval.pass ? 'pass' : 'fail';
+      document.getElementById('evalValue').textContent = `Calls: ${checks.eval.value}`;
+      
+      document.getElementById('canvasResult').textContent = checks.canvas.pass ? 'Pass' : 'Fail';
+      document.getElementById('canvasResult').className = checks.canvas.pass ? 'pass' : 'fail';
+      document.getElementById('canvasValue').textContent = checks.canvas.value.slice(0, 20) + '...';
+
+      // Update chart if Chart.js is available
+      if (window.Chart) {
+        updateChart();
+      }
 
       // Log for analysis
-      console.log(`Check at ${checkHistory[checkHistory.length - 1].time}: ${status}`, {
-        random: currentRandom,
-        dateNow: currentDateNow,
-        perfNow: currentPerfNow
-      });
+      console.log(`Check at ${checkHistory[checkHistory.length - 1].time}: ${overallStatus}`, checks);
     }
 
     function updateChart() {
-      const ctx = document.getElementById('resultChart').getContext('2d');
-      if (window.myChart) window.myChart.destroy(); // Clear old chart
-      window.myChart = new Chart(ctx, {
-        type: 'bar',
-        data: {
-          labels: ['Pass', 'Fail'],
-          datasets: [{
-            label: 'Check Results',
-            data: [results.pass, results.fail],
-            backgroundColor: ['#10B981', '#EF4444'],
-            borderColor: ['#059669', '#DC2626'],
-            borderWidth: 1
-          }]
-        },
-        options: {
-          scales: {
-            y: { beginAtZero: true, title: { display: true, text: 'Count' } },
-            x: { title: { display: true, text: 'Result' } }
+      try {
+        const ctx = document.getElementById('resultChart').getContext('2d');
+        if (window.myChart) window.myChart.destroy(); // Clear old chart
+        window.myChart = new window.Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: ['Pass', 'Fail'],
+            datasets: [{
+              label: 'Check Results',
+              data: [results.pass, results.fail],
+              backgroundColor: ['#10B981', '#EF4444'],
+              borderColor: ['#059669', '#DC2626'],
+              borderWidth: 1
+            }]
           },
-          plugins: {
-            legend: { display: false },
-            title: { display: true, text: 'Anti-Cheat Check Results' }
+          options: {
+            scales: {
+              y: { beginAtZero: true, title: { display: true, text: 'Count' } },
+              x: { title: { display: true, text: 'Result' } }
+            },
+            plugins: {
+              legend: { display: false },
+              title: { display: true, text: 'Anti-Cheat Check Results' }
+            }
           }
-        }
-      });
+        });
+      } catch (e) {
+        document.getElementById('error').style.display = 'block';
+        document.getElementById('error').textContent = `Chart error: ${e.message}`;
+      }
     }
 
     // Run check every 2 seconds
