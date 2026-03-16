@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Fioso Timer - System Protocol</title>
+    <style>
+        body { background: #0a0a0a; color: #00ff00; font-family: 'Courier New', monospace; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .container { border: 1px solid #00ff00; padding: 20px; box-shadow: 0 0 15px #00ff00; text-align: center; }
+        .glitch { font-size: 24px; font-weight: bold; text-transform: uppercase; margin-bottom: 20px; }
+        #timer { font-size: 20px; color: #ff00ff; }
+        .info { margin-top: 15px; font-size: 14px; color: #888; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="glitch">Fioso Cooldown</div>
+    <div id="target-date">Caculator month...</div>
+    <div id="timer">00d 00h 00m 00s</div>
+    <div class="info">Status: Scheduled for 2027</div>
+</div>
+
+<script>
+    function startCapsule() {
+        const targetDate = new Date("2027 00:00:00").getTime();
+
+        document.getElementById('target-date').innerText = "Return Date: 17/03/2027 00:00:00";
+
+        const timerInterval = setInterval(function() {
+            const now = new Date().getTime();
+            
+            const distance = targetDate - now;
+
+            const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+            const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+            const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+
+            document.getElementById("timer").innerHTML = days + "d " + hours + "h " + minutes + "m " + seconds + "s ";
+
+            if (distance < 0) {
+                clearInterval(timerInterval);
+                document.getElementById("timer").innerHTML = "WELCOME FIOSO TO VOIDWARE";
+                document.getElementById("timer").style.color = "#00ff00";
+            }
+        }, 1000);
+    }
+
+    startCapsule();
+</script>
+
+</body>
+</html>
