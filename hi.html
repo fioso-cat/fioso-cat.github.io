@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Static File Downloader</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #0b1020; color: #e8ecf7; display: grid; place-items: center; padding: 28px 16px; }
+    main { width: min(720px, 100%); background: #121a2d; border: 1px solid #293550; border-radius: 18px; padding: 26px; box-shadow: 0 20px 70px #0006; }
+    h1 { margin: 0 0 8px; font-size: 1.55rem; }
+    .sub { color: #9eabc5; margin: 0 0 24px; }
+    label { display: block; font-weight: 650; margin: 16px 0 8px; }
+    input[type=url] { width: 100%; padding: 13px 14px; border: 1px solid #394765; border-radius: 10px; background: #0b1222; color: #fff; font: inherit; outline: none; }
+    input:focus { border-color: #7c9cff; box-shadow: 0 0 0 3px #7c9cff22; }
+    button { border: 0; border-radius: 10px; padding: 11px 16px; color: #fff; background: #526fe8; font: inherit; font-weight: 700; cursor: pointer; }
+    button:hover { background: #6681f2; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    .secondary { background: #293650; }
+    .secondary:hover { background: #354665; }
+    #status { margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: #0b1222; color: #b9c5dc; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #status.ok { border: 1px solid #286b50; color: #8ee0b5; }
+    #status.error { border: 1px solid #80404b; color: #ffabb5; }
+    #filesPanel { margin-top: 22px; border-top: 1px solid #293550; padding-top: 18px; }
+    .file-list { display: grid; gap: 9px; margin-top: 12px; }
+    .file { display: flex; align-items: center; gap: 11px; padding: 12px; border: 1px solid #2c3a55; border-radius: 10px; background: #0e1729; }
+    .file input { width: 17px; height: 17px; accent-color: #7892ff; }
+    .file span { overflow-wrap: anywhere; }
+    .meta { color: #8f9db8; font-size: .88rem; margin-top: 12px; }
+    .hidden { display: none; }
+    @media (max-width: 480px) { main { padding: 20px; } .row button { flex: 1; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Static File Downloader</h1>
+  <p class="sub">Kết nối endpoint và tải một hoặc nhiều file từ danh sách.</p>
+
+  <form id="connectForm">
+    <label for="serverUrl">HTTP / HTTPS endpoint</label>
+    <input id="serverUrl" type="url" placeholder="https://example.com" required autocomplete="url">
+    <div class="row">
+      <button id="connectBtn" type="submit">Connect</button>
+      <button id="resetBtn" class="secondary" type="button">Reset</button>
+    </div>
+  </form>
+
+  <div id="status" role="status" aria-live="polite">Chưa kết nối.</div>
+
+  <section id="filesPanel" class="hidden">
+    <label>Danh sách file</label>
+    <div class="row">
+      <button id="selectAllBtn" class="secondary" type="button">Select all</button>
+      <button id="clearBtn" class="secondary" type="button">Clear selection</button>
+    </div>
+    <div id="fileList" class="file-list"></div>
+    <div class="meta" id="sessionInfo"></div>
+    <div class="row">
+      <button id="downloadBtn" type="button">Download selected</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const form = document.querySelector("#connectForm");
+  const urlInput = document.querySelector("#serverUrl");
+  const connectBtn = document.querySelector("#connectBtn");
+  const resetBtn = document.querySelector("#resetBtn");
+  const statusBox = document.querySelector("#status");
+  const filesPanel = document.querySelector("#filesPanel");
+  const fileList = document.querySelector("#fileList");
+  const sessionInfo = document.querySelector("#sessionInfo");
+  const downloadBtn = document.querySelector("#downloadBtn");
+
+  let baseUrl = "";
+  let sessionHash = "";
+  let availableFiles = [];
+
+  function setStatus(message, type = "") {
+    statusBox.textContent = message;
+    statusBox.className = type;
+  }
+
+  function setBusy(busy) {
+    connectBtn.disabled = busy;
+    connectBtn.textContent = busy ? "Connecting…" : "Connect";
+  }
+
+  function clearFiles() {
+    filesPanel.classList.add("hidden");
+    fileList.replaceChildren();
+    sessionHash = "";
+    availableFiles = [];
+    downloadBtn.disabled = false;
+  }
+
+  function normalizeBaseUrl(value) {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("Chỉ chấp nhận địa chỉ HTTP hoặc HTTPS.");
+    }
+    if (parsed.username || parsed.password) {
+      throw new Error("Không nhập thông tin đăng nhập trực tiếp trong URL.");
+    }
+    return parsed.origin + parsed.pathname.replace(/\/+$/, "");
+  }
+
+  async function readJson(response, endpoint) {
+    const text = await response.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error(`${endpoint}: server không trả về JSON hợp lệ (HTTP ${response.status}).`);
+    }
+    if (!response.ok) {
+      throw new Error(`${endpoint}: HTTP ${response.status} — ${data?.error || response.statusText}`);
+    }
+    return data;
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearFiles();
+
+    try {
+      baseUrl = normalizeBaseUrl(urlInput.value.trim());
+    } catch (error) {
+      setStatus(error.message, "error");
+      return;
+    }
+
+    setBusy(true);
+    setStatus("Đang kiểm tra endpoint / …");
+    try {
+      const rootResponse = await fetch(`${baseUrl}/`, {
+        method: "GET",
+        headers: { "Accept": "application/json" }
+      });
+      const rootData = await readJson(rootResponse, "/");
+
+      if (!rootData || typeof rootData.error !== "string") {
+        throw new Error('Endpoint / không đúng định dạng mong đợi. Cần JSON dạng {"error":"String"}.');
+      }
+
+      setStatus("Endpoint hợp lệ. Đang lấy danh sách từ /get-list …");
+      const listResponse = await fetch(`${baseUrl}/get-list`, {
+        method: "GET",
+        headers: { "Accept": "application/json" }
+      });
+      const listData = await readJson(listResponse, "/get-list");
+
+      if (typeof listData.session_hash !== "string" ||
+          !listData.session_hash ||
+          !listData.data_pack ||
+          !Array.isArray(listData.data_pack.scripts) ||
+          !listData.data_pack.scripts.every(name => typeof name === "string")) {
+        throw new Error("/get-list trả về dữ liệu không đúng cấu trúc.");
+      }
+
+      sessionHash = listData.session_hash;
+      availableFiles = [...new Set(listData.data_pack.scripts)];
+      renderFiles();
+
+      const version = listData.data_pack.version || "unknown";
+      const interval = listData.data_pack.config?.interval;
+      sessionInfo.textContent = `Session: ${sessionHash} · Version: ${version}` +
+        (interval !== undefined ? ` · Interval: ${interval}` : "");
+      filesPanel.classList.remove("hidden");
+      setStatus(`Kết nối thành công. Tìm thấy ${availableFiles.length} file.`, "ok");
+    } catch (error) {
+      setStatus(`Không thể kết nối: ${error.message}\n\nNếu endpoint ở domain khác, server cần cho phép CORS.`, "error");
+      clearFiles();
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  function renderFiles() {
+    fileList.replaceChildren();
+    if (availableFiles.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "meta";
+      empty.textContent = "Không có file nào trong danh sách.";
+      fileList.append(empty);
+      return;
+    }
+
+    availableFiles.forEach((name, index) => {
+      const label = document.createElement("label");
+      label.className = "file";
+      label.style.margin = "0";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = name;
+      checkbox.id = `file-${index}`;
+      const text = document.createElement("span");
+      text.textContent = name;
+      label.append(checkbox, text);
+      fileList.append(label);
+    });
+  }
+
+  document.querySelector("#selectAllBtn").addEventListener("click", () => {
+    fileList.querySelectorAll('input[type="checkbox"]').forEach(box => box.checked = true);
+  });
+
+  document.querySelector("#clearBtn").addEventListener("click", () => {
+    fileList.querySelectorAll('input[type="checkbox"]').forEach(box => box.checked = false);
+  });
+
+  downloadBtn.addEventListener("click", async () => {
+    const selected = [...fileList.querySelectorAll('input[type="checkbox"]:checked')].map(box => box.value);
+    if (!selected.length) {
+      setStatus("Hãy chọn ít nhất một file.", "error");
+      return;
+    }
+
+    downloadBtn.disabled = true;
+    let completed = 0;
+    const failures = [];
+
+    for (const fileName of selected) {
+      setStatus(`Đang tải ${completed + 1}/${selected.length}: ${fileName}`);
+      try {
+        // Keep the file name unencoded as requested.
+        const downloadUrl = `${baseUrl}/download?hash=${encodeURIComponent(sessionHash)}&file=${fileName}`;
+        const response = await fetch(downloadUrl);
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = objectUrl;
+        anchor.download = fileName.split(/[\\/]/).pop() || "download";
+        document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+        completed++;
+      } catch (error) {
+        failures.push(`${fileName}: ${error.message}`);
+      }
+    }
+
+    downloadBtn.disabled = false;
+    if (failures.length) {
+      setStatus(`Hoàn tất ${completed}/${selected.length} file.\nLỗi:\n${failures.join("\n")}`, "error");
+    } else {
+      setStatus(`Đã gửi yêu cầu tải ${completed} file.`, "ok");
+    }
+  });
+
+  resetBtn.addEventListener("click", () => {
+    form.reset();
+    baseUrl = "";
+    clearFiles();
+    setStatus("Đã reset.");
+  });
+})();
+</script>
+</body>
+</html>
